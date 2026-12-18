@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 120
     steps:
       - name: Check out Brave iOS 1.62.1
@@ -32,6 +32,11 @@ jobs:
       - name: Bootstrap Brave
         working-directory: brave-ios
         run: ./bootstrap.sh --ci
+
+      - name: Select Xcode 16.4
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_16.4.app
+          xcodebuild -version
 
       - name: Build unsigned iOS app
         run: |

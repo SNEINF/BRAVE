@@ -1,0 +1,65 @@
+name: Build unsigned Brave iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out Brave iOS 1.62.1
+        uses: actions/checkout@v4
+        with:
+          repository: brave/brave-ios
+          ref: 1de48386687984a448da12f9112c5866ac182337
+          path: brave-ios
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+          cache: npm
+          cache-dependency-path: brave-ios/package-lock.json
+
+      - name: Install SwiftLint
+        run: brew install swiftlint
+
+      - name: Bootstrap Brave
+        working-directory: brave-ios
+        run: ./bootstrap.sh --ci
+
+      - name: Build unsigned iOS app
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project brave-ios/App/Client.xcodeproj \
+            -scheme Release \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/BraveDerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/BraveDerivedData/Build/Products/Release-iphoneos/Client.app"
+          test -d "$app"
+          mkdir -p "$RUNNER_TEMP/BraveIPA/Payload"
+          ditto "$app" "$RUNNER_TEMP/BraveIPA/Payload/Client.app"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$RUNNER_TEMP/BraveIPA/Payload" \
+            "$RUNNER_TEMP/Brave-iOS-1.62.1-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: brave-ios-1.62.1-unsigned
+          path: ${{ runner.temp }}/Brave-iOS-1.62.1-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
